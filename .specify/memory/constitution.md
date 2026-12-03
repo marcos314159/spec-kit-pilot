@@ -1,50 +1,53 @@
-# [PROJECT_NAME] Constitution
-<!-- Example: Spec Constitution, TaskFlow Constitution, etc. -->
+<!--
+Sync Impact Report
+- Version change: none → 1.0.0 (initial constitution)
+- Modified principles: none; all five principles established
+- Added sections: Project Constraints; Delivery and Review
+- Removed sections: none
+- Follow-up TODOs: none
+-->
+# Spec Kit Pilot Constitution
 
 ## Core Principles
 
-### [PRINCIPLE_1_NAME]
-<!-- Example: I. Library-First -->
-[PRINCIPLE_1_DESCRIPTION]
-<!-- Example: Every feature starts as a standalone library; Libraries must be self-contained, independently testable, documented; Clear purpose required - no organizational-only libraries -->
+### I. Python Standard Library Only
+Implementation MUST use Python and its standard library. The project MUST NOT install or add
+external dependencies. This keeps the pilot self-contained and reproducible.
 
-### [PRINCIPLE_2_NAME]
-<!-- Example: II. CLI Interface -->
-[PRINCIPLE_2_DESCRIPTION]
-<!-- Example: Every library exposes functionality via CLI; Text in/out protocol: stdin/args → stdout, errors → stderr; Support JSON + human-readable formats -->
+### II. Proportionate Simplicity
+Solutions MUST use the simplest design that meets the verified requirements. Complexity MUST be
+proportionate to the project's scope.
 
-### [PRINCIPLE_3_NAME]
-<!-- Example: III. Test-First (NON-NEGOTIABLE) -->
-[PRINCIPLE_3_DESCRIPTION]
-<!-- Example: TDD mandatory: Tests written → User approved → Tests fail → Then implement; Red-Green-Refactor cycle strictly enforced -->
+### III. Verifiable Requirements
+Requirements and acceptance criteria MUST be objective, specific, and verifiable. Work MUST be
+traceable from requirements through tasks and implementation to relevant tests.
 
-### [PRINCIPLE_4_NAME]
-<!-- Example: IV. Integration Testing -->
-[PRINCIPLE_4_DESCRIPTION]
-<!-- Example: Focus areas requiring integration tests: New library contract tests, Contract changes, Inter-service communication, Shared schemas -->
+### IV. Relevant Automated Tests
+Relevant behavior MUST have automated tests. Tests MUST verify acceptance criteria and protect
+data integrity.
 
-### [PRINCIPLE_5_NAME]
-<!-- Example: V. Observability, VI. Versioning & Breaking Changes, VII. Simplicity -->
-[PRINCIPLE_5_DESCRIPTION]
-<!-- Example: Text I/O ensures debuggability; Structured logging required; Or: MAJOR.MINOR.BUILD format; Or: Start simple, YAGNI principles -->
+### V. Explicit Failure and Data Integrity
+Errors MUST be handled explicitly; failures MUST NOT be silent. Operations MUST preserve data
+integrity, including when an error occurs.
 
-## [SECTION_2_NAME]
-<!-- Example: Additional Constraints, Security Requirements, Performance Standards, etc. -->
+## Project Constraints
 
-[SECTION_2_CONTENT]
-<!-- Example: Technology stack requirements, compliance standards, deployment policies, etc. -->
+Project work MUST NOT communicate externally, install dependencies, add extensions, hooks, or
+event handlers, access files outside the workspace, alter existing security policies, or create
+commits automatically.
 
-## [SECTION_3_NAME]
-<!-- Example: Development Workflow, Review Process, Quality Gates, etc. -->
+## Delivery and Review
 
-[SECTION_3_CONTENT]
-<!-- Example: Code review requirements, testing gates, deployment approval process, etc. -->
+An implementation MUST receive independent review before approval. Review MUST verify its
+requirements traceability, relevant automated tests, explicit error handling, and preservation of
+data integrity.
 
 ## Governance
-<!-- Example: Constitution supersedes all other practices; Amendments require documentation, approval, migration plan -->
 
-[GOVERNANCE_RULES]
-<!-- Example: All PRs/reviews must verify compliance; Complexity must be justified; Use [GUIDANCE_FILE] for runtime development guidance -->
+This constitution governs project requirements and implementation. Amendments MUST update this
+document and its version. Version changes MUST follow semantic versioning: MAJOR for incompatible
+governance changes, MINOR for new or materially expanded principles or sections, and PATCH for
+clarifications and non-semantic edits. Each proposed implementation MUST be reviewed for compliance
+with this constitution before approval. No additional governance mechanism is established here.
 
-**Version**: [CONSTITUTION_VERSION] | **Ratified**: [RATIFICATION_DATE] | **Last Amended**: [LAST_AMENDED_DATE]
-<!-- Example: Version: 2.1.1 | Ratified: 2025-06-13 | Last Amended: 2025-07-16 -->
+**Version**: 1.0.0 | **Ratified**: 2026-12-02 | **Last Amended**: 2026-12-02
