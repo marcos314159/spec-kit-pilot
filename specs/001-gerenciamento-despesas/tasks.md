@@ -12,17 +12,17 @@
 
 **Purpose**: Establish the package and standard-library test layout.
 
-- [ ] T001 Create the Python package entry point and package files in `src/despesas/__init__.py` and `src/despesas/__main__.py`.
-- [ ] T002 [P] Create the standard-library test package structure in `tests/__init__.py` and ensure test temporary directories are created beneath workspace-root `.tmp/tests/`.
+- [X] T001 Create the Python package entry point and package files in `src/despesas/__init__.py` and `src/despesas/__main__.py`.
+- [X] T002 [P] Create the standard-library test package structure in `tests/__init__.py` and ensure test temporary directories are created beneath workspace-root `.tmp/tests/`.
 
 ## Phase 2: Foundational
 
 **Purpose**: Implement shared domain validation and safe JSON persistence before story work.
 
-- [ ] T003 [P] Implement expense and inclusive period value types in `src/despesas/models.py`, following `data-model.md` for `Despesa.id`, `Despesa.amount`, `Despesa.description`, `Despesa.category`, `Despesa.date`, `Período.start_date`, and `Período.end_date`.
-- [ ] T004 [P] Implement parsing and validation for BRL amounts, descriptions, category labels, ISO calendar dates, and inclusive period bounds in `src/despesas/validation.py`, using `data-model.md` as the canonical definition for `Despesa.amount`, `Despesa.description`, `Despesa.category`, `Despesa.date`, `Período.start_date`, and `Período.end_date`.
-- [ ] T005 Implement JSON repository loading and same-directory temporary-file replacement in `src/despesas/repository.py`; use workspace-root `.data/despesas.json` as the default and preserve existing data on write failures.
-- [ ] T006 Add unit tests for field validation, date bounds, malformed JSON handling, and failed-save preservation in `tests/test_validation.py` and `tests/test_repository.py`, using temporary paths under workspace-root `.tmp/tests/`.
+- [X] T003 [P] Implement expense and inclusive period value types in `src/despesas/models.py`, following `data-model.md` for `Despesa.id`, `Despesa.amount`, `Despesa.description`, `Despesa.category`, `Despesa.date`, `Período.start_date`, and `Período.end_date`.
+- [X] T004 [P] Implement parsing and validation for BRL amounts, descriptions, category labels, ISO calendar dates, and inclusive period bounds in `src/despesas/validation.py`, using `data-model.md` as the canonical definition for `Despesa.amount`, `Despesa.description`, `Despesa.category`, `Despesa.date`, `Período.start_date`, and `Período.end_date`.
+- [X] T005 Implement JSON repository loading and same-directory temporary-file replacement in `src/despesas/repository.py`; use workspace-root `.data/despesas.json` as the default and preserve existing data on write failures.
+- [X] T006 Add unit tests for field validation, date bounds, malformed JSON handling, and failed-save preservation in `tests/test_validation.py` and `tests/test_repository.py`, using temporary paths under workspace-root `.tmp/tests/`.
 
 ## Phase 3: User Story 1 - Registrar e consultar despesas (P1, MVP)
 
@@ -32,14 +32,14 @@
 
 ### Tests
 
-- [ ] T007 [P] [US1] Add service tests for create/list behavior, unique identifiers, persistence across reload, and no mutation after rejected input in `tests/test_expense_service.py`, citing `data-model.md` definitions for `Despesa.id`, `Despesa.amount`, `Despesa.description`, `Despesa.category`, and `Despesa.date`.
+- [X] T007 [P] [US1] Add service tests for create/list behavior, unique identifiers, persistence across reload, and no mutation after rejected input in `tests/test_expense_service.py`, citing `data-model.md` definitions for `Despesa.id`, `Despesa.amount`, `Despesa.description`, `Despesa.category`, and `Despesa.date`.
 
 ### Implementation
 
-- [ ] T008 [US1] Implement expense creation and listing through the repository in `src/despesas/service.py`, mapping values to `Despesa.id`, `Despesa.amount`, `Despesa.description`, `Despesa.category`, and `Despesa.date` as defined in `data-model.md`.
-- [ ] T009 [US1] Implement CLI commands and human-readable expense listing in `src/despesas/cli.py`, showing the identifier and all required fields with amounts explicitly presented in BRL.
-- [ ] T010 [US1] Wire CLI entry-point dispatch, workspace-root `.data/despesas.json` default, and global `--data-file PATH` selection in `src/despesas/__main__.py`; resolve relative paths from the workspace root and reject paths outside it.
-- [ ] T011 [P] [US1] Add CLI tests for successful registration/listing, BRL amount presentation, understandable validation errors, and empty-list output in `tests/test_cli.py`.
+- [X] T008 [US1] Implement expense creation and listing through the repository in `src/despesas/service.py`, mapping values to `Despesa.id`, `Despesa.amount`, `Despesa.description`, `Despesa.category`, and `Despesa.date` as defined in `data-model.md`.
+- [X] T009 [US1] Implement CLI commands and human-readable expense listing in `src/despesas/cli.py`, showing the identifier and all required fields with amounts explicitly presented in BRL.
+- [X] T010 [US1] Wire CLI entry-point dispatch, workspace-root `.data/despesas.json` default, and global `--data-file PATH` selection in `src/despesas/__main__.py`; resolve relative paths from the workspace root and reject paths outside it.
+- [X] T011 [P] [US1] Add CLI tests for successful registration/listing, BRL amount presentation, understandable validation errors, and empty-list output in `tests/test_cli.py`.
 
 ## Phase 4: User Story 2 - Filtrar despesas e visualizar resumos (P2)
 
@@ -49,13 +49,13 @@
 
 ### Tests
 
-- [ ] T012 [P] [US2] Add tests for inclusive date boundaries, combined filters, case/edge-space-insensitive category matching, zero-result response, and exact aggregation for large totals in `tests/test_expense_service.py`, using test files under `.tmp/tests/` and citing `data-model.md` definitions for `Despesa.amount`, `Despesa.category`, `Despesa.date`, `Período.start_date`, and `Período.end_date`.
+- [X] T012 [P] [US2] Add tests for inclusive date boundaries, combined filters, case/edge-space-insensitive category matching, zero-result response, and exact aggregation for large totals in `tests/test_expense_service.py`, using test files under `.tmp/tests/` and citing `data-model.md` definitions for `Despesa.amount`, `Despesa.category`, `Despesa.date`, `Período.start_date`, and `Período.end_date`.
 
 ### Implementation
 
-- [ ] T013 [US2] Implement category and inclusive-period filtering plus total and category subtotals in `src/despesas/service.py`; aggregate exact integer centavos derived from each validated Decimal tuple and format totals without context-limited addition or rounding, following `data-model.md` rules for `Despesa.amount`, `Despesa.category`, `Despesa.date`, `Período.start_date`, and `Período.end_date`.
-- [ ] T014 [US2] Add CLI filter and summary commands with clear empty-result output in `src/despesas/cli.py`.
-- [ ] T015 [P] [US2] Add CLI tests for combined filters, summary display, and zero-total empty summaries in `tests/test_cli.py`.
+- [X] T013 [US2] Implement category and inclusive-period filtering plus total and category subtotals in `src/despesas/service.py`; aggregate exact integer centavos derived from each validated Decimal tuple and format totals without context-limited addition or rounding, following `data-model.md` rules for `Despesa.amount`, `Despesa.category`, `Despesa.date`, `Período.start_date`, and `Período.end_date`.
+- [X] T014 [US2] Add CLI filter and summary commands with clear empty-result output in `src/despesas/cli.py`.
+- [X] T015 [P] [US2] Add CLI tests for combined filters, summary display, and zero-total empty summaries in `tests/test_cli.py`.
 
 ## Phase 5: User Story 3 - Corrigir e remover despesas (P3)
 
@@ -65,20 +65,20 @@
 
 ### Tests
 
-- [ ] T016 [P] [US3] Add tests for partial edits, stable IDs, rejected edits without mutation, deletion isolation, and missing identifiers in `tests/test_expense_service.py`, citing `data-model.md` definitions for `Despesa.id`, `Despesa.amount`, `Despesa.description`, `Despesa.category`, and `Despesa.date`.
+- [X] T016 [P] [US3] Add tests for partial edits, stable IDs, rejected edits without mutation, deletion isolation, and missing identifiers in `tests/test_expense_service.py`, citing `data-model.md` definitions for `Despesa.id`, `Despesa.amount`, `Despesa.description`, `Despesa.category`, and `Despesa.date`.
 
 ### Implementation
 
-- [ ] T017 [US3] Implement validated copy-then-save partial update and identifier-targeted deletion in `src/despesas/service.py`, applying `data-model.md` constraints for `Despesa.id`, `Despesa.amount`, `Despesa.description`, `Despesa.category`, and `Despesa.date`.
-- [ ] T018 [US3] Add edit and delete CLI commands, including clear not-found messages, in `src/despesas/cli.py`.
-- [ ] T019 [P] [US3] Add CLI tests for partial edits, invalid edit errors, delete isolation, and unknown identifiers in `tests/test_cli.py`.
+- [X] T017 [US3] Implement validated copy-then-save partial update and identifier-targeted deletion in `src/despesas/service.py`, applying `data-model.md` constraints for `Despesa.id`, `Despesa.amount`, `Despesa.description`, `Despesa.category`, and `Despesa.date`.
+- [X] T018 [US3] Add edit and delete CLI commands, including clear not-found messages, in `src/despesas/cli.py`.
+- [X] T019 [P] [US3] Add CLI tests for partial edits, invalid edit errors, delete isolation, and unknown identifiers in `tests/test_cli.py`.
 
 ## Phase 6: Polish and Cross-Cutting Concerns
 
 **Purpose**: Validate the complete CLI workflow and review constitution compliance.
 
-- [ ] T020 Update command usage, default data location, `--data-file` selection, and workspace-local temporary-data instructions in `specs/001-gerenciamento-despesas/quickstart.md` to match the implemented CLI.
-- [ ] T021 Run the complete `unittest` suite and quickstart scenarios; resolve any failures in the corresponding `tests/` or `src/despesas/` files.
+- [X] T020 Update command usage, default data location, `--data-file` selection, and workspace-local temporary-data instructions in `specs/001-gerenciamento-despesas/quickstart.md` to match the implemented CLI.
+- [X] T021 Run the complete `unittest` suite and quickstart scenarios; resolve any failures in the corresponding `tests/` or `src/despesas/` files.
 - [ ] T022 Assign an independent reviewer who did not implement the feature to review `spec.md`, `plan.md`, implementation, and `.specify/memory/constitution.md`; the implementer MUST NOT perform this review. Record traceability, automated test coverage, explicit error handling, and data-integrity findings in `specs/001-gerenciamento-despesas/review.md`.
 
 ## Dependencies and Execution Order

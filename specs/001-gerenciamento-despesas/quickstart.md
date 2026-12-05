@@ -1,4 +1,4 @@
-# Quickstart Validation: Gerenciamento de Despesas Pessoais
+# Quickstart: Gerenciamento de Despesas Pessoais
 
 ## Prerequisites
 
@@ -47,6 +47,15 @@ python -m despesas [--data-file PATH] delete ID
 ```
 
 `edit` requires at least one field option and changes only supplied fields. Period filtering supplies both `--from-date` and `--to-date`, inclusively. Category matching trims edge whitespace and ignores case. List output shows the stable ID and every expense field; summary output shows BRL total and category subtotals. Invalid input and storage failures produce a clear error and a non-success exit status. An empty list/filter is reported clearly; an empty summary has total zero.
+
+The global `--data-file` option must appear before the command. For example, after creating `.tmp/tests/`, this adds an expense and queries it from the same workspace-local file:
+
+```powershell
+python -m despesas --data-file .tmp/tests/manual.json add --amount 12.30 --description "Coffee" --category "Food" --date 2024-01-02
+python -m despesas --data-file .tmp/tests/manual.json list
+```
+
+Successful listing includes the generated ID and each field; monetary output uses Brazilian formatting, such as `R$ 12,30`. Empty lists and filters print `Nenhuma despesa encontrada.`; empty summaries additionally print `Total: R$ 0,00`.
 
 ## Validation scenarios
 
