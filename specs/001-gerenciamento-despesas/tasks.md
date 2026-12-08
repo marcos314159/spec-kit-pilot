@@ -79,7 +79,7 @@
 
 - [X] T020 Update command usage, default data location, `--data-file` selection, and workspace-local temporary-data instructions in `specs/001-gerenciamento-despesas/quickstart.md` to match the implemented CLI.
 - [X] T021 Run the complete `unittest` suite and quickstart scenarios; resolve any failures in the corresponding `tests/` or `src/despesas/` files.
-- [ ] T022 Assign an independent reviewer who did not implement the feature to review `spec.md`, `plan.md`, implementation, and `.specify/memory/constitution.md`; the implementer MUST NOT perform this review. Record traceability, automated test coverage, explicit error handling, and data-integrity findings in `specs/001-gerenciamento-despesas/review.md`.
+- [X] T022 Assign an independent reviewer who did not implement the feature to review `spec.md`, `plan.md`, implementation, and `.specify/memory/constitution.md`; the implementer MUST NOT perform this review. Record traceability, automated test coverage, explicit error handling, and data-integrity findings in `specs/001-gerenciamento-despesas/review.md`.
 
 ## Dependencies and Execution Order
 

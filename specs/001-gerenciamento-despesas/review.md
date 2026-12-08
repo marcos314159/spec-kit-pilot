@@ -1,5 +1,25 @@
 # Revisão independente T022 — Goldfish
 
+## Parecer final sobre `5910794`
+
+**Aprovado com ressalva de baixa severidade. T022 concluída em 2026-12-08.** Revisei o diff de `1cd352a` para `5910794b32d61666133e1c9ae0b95a754d6b8fc9` à luz da constituição v1.0.0, de FR-012, de SC-004 e do plano de persistência. Formei o parecer a partir do código, dos testes e de reproduções próprias antes de ler as novas evidências em `verification.md`.
+
+| Achado anterior | Resultado da revisão independente |
+| --- | --- |
+| A raiz sintética podia gerar uma trava no diretório pai. | **Resolvido.** Repeti `add` com `--data-file .` e com um diretório existente, em processos CLI separados. Na base, ambos retornaram `2` e criaram uma trava, inclusive `.synthetic-root.lock` ao lado da raiz. No commit revisado, ambos retornaram `2` com `must name a file`. A comparação de toda a árvore que incluía o pai da raiz confirmou ausência de novas entradas. O teste automatizado usa `list`, que não abre a trava. A reprodução com `add` cobre a escrita que originou o achado. [CLI](../../src/despesas/cli.py#L51) · [Teste de caminhos](../../tests/test_cli.py#L177). |
+| A falha de limpeza encobria a causa da falha de gravação. | **Resolvido.** Injetei falhas distintas em `os.replace` e `Path.unlink` durante um `edit` via CLI. A base mostrou apenas a falha de limpeza. O commit revisado retornou `2`, mostrou as duas causas e identificou o caminho do único temporário residual. O JSON confirmado conservou os mesmos bytes. Em um novo processo, o retry atualizou apenas o valor do registro alvo e preservou integralmente o outro registro. [Repositório](../../src/despesas/repository.py#L105) · [Teste de falha dupla](../../tests/test_repository.py#L104). |
+| O teste podia deixar passar uma liberação prematura da trava após `load`. | **Resolvido.** O teste agora pausa o primeiro escritor em `os.replace` e espera o segundo chegar à chamada de aquisição. As três combinações da suíte passaram. Em uma cópia descartável, movi a gravação de `add` para fora da transação, logo após a leitura. O novo teste falhou em `add/edit` porque o segundo escritor terminou durante a pausa. Em ensaio separado com a implementação revisada, outro processo tentou adquirir o byte de trava em modo não bloqueante. A aquisição foi recusada imediatamente antes da leitura e imediatamente antes de `os.replace`, e funcionou após cada escrita. O JSON final manteve o registro inicial e as duas inclusões com IDs distintos. [Teste de concorrência](../../tests/test_cli.py#L253). |
+
+**Ressalva independente · baixa severidade.** Ao injetar `KeyboardInterrupt` em `os.replace`, a base removeu o temporário e o commit revisado deixou um resíduo ao propagar a interrupção. A limpeza deixou de rodar em `finally` e a interrupção sai do método antes de alcançá-la. Nos dois casos, o processo terminou com erro e os bytes do JSON confirmado permaneceram idênticos. O resíduo ficou restrito ao diretório de dados sintéticos. A regressão afeta a limpeza na interrupção simulada, com o arquivo confirmado íntegro, e não impede o aceite de FR-012 e SC-004. [Repositório](../../src/despesas/repository.py#L105).
+
+Executei `python -B -m unittest discover -s tests -v` com `PYTHONPATH=src` no Windows, com Python 3.13.7. Os **46 testes passaram em 5,557 s**, incluindo as falhas isoladas de gravação, a falha dupla e os três pares de mutações concorrentes. A rastreabilidade das histórias abaixo permanece aplicável. O diff funcional atua na validação da seleção do arquivo e no diagnóstico e na limpeza de gravação.
+
+Após a verificação independente, as novas evidências do implementador corroboraram os 46 testes aprovados, as duas causas da falha dupla e os três pares concorrentes. A inspeção do pai da raiz após `add`, a comparação do JSON após o retry e o teste de sensibilidade à liberação antecipada complementaram essas evidências. [Verificação do implementador](verification.md#regressões-da-revisão-independente-t022).
+
+Usei dados sintéticos em diretórios descartáveis sob `.tmp/tests/`. POSIX, Python 3.10, filesystems de rede e queda abrupta do sistema ficaram fora desta rodada. O ensaio de interrupção foi por injeção de exceção no ponto da troca. A contenção exercitada pressupõe os caminhos estáveis descritos no quickstart. [Quickstart](quickstart.md#data-file-selection).
+
+## Registro da rodada anterior
+
 **Commit avaliado** `1cd352a56796e89c7f42ab5264b1881141ce7ae7` · **Base** `794d096` · **Data** 2026-12-08
 
 ## Parecer inicial
