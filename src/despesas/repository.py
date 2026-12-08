@@ -103,28 +103,39 @@ class ExpenseRepository:
             raise RepositoryError(f"could not serialize expense data: {error}") from error
 
         temporary_path = None
+        save_error = None
         try:
-            try:
-                self.path.parent.mkdir(parents=True, exist_ok=True)
-                with tempfile.NamedTemporaryFile(
-                    mode="w",
-                    encoding="utf-8",
-                    dir=self.path.parent,
-                    prefix=f".{self.path.name}.",
-                    suffix=".tmp",
-                    delete=False,
-                ) as temporary_file:
-                    temporary_path = Path(temporary_file.name)
-                    temporary_file.write(serialized)
-                    temporary_file.flush()
-                    os.fsync(temporary_file.fileno())
-                os.replace(temporary_path, self.path)
-                temporary_path = None
-            finally:
-                if temporary_path is not None:
-                    temporary_path.unlink(missing_ok=True)
+            self.path.parent.mkdir(parents=True, exist_ok=True)
+            with tempfile.NamedTemporaryFile(
+                mode="w",
+                encoding="utf-8",
+                dir=self.path.parent,
+                prefix=f".{self.path.name}.",
+                suffix=".tmp",
+                delete=False,
+            ) as temporary_file:
+                temporary_path = Path(temporary_file.name)
+                temporary_file.write(serialized)
+                temporary_file.flush()
+                os.fsync(temporary_file.fileno())
+            os.replace(temporary_path, self.path)
+            temporary_path = None
         except (OSError, UnicodeError) as error:
-            raise RepositoryError(f"could not save expense data to {self.path}: {error}") from error
+            save_error = error
+        if temporary_path is not None:
+            try:
+                temporary_path.unlink(missing_ok=True)
+            except OSError as cleanup_error:
+                if save_error is not None:
+                    raise RepositoryError(
+                        f"could not save expense data to {self.path}: {save_error}; "
+                        f"could not remove temporary file {temporary_path}: {cleanup_error}"
+                    ) from save_error
+                raise RepositoryError(
+                    f"could not remove temporary file {temporary_path}: {cleanup_error}"
+                ) from cleanup_error
+        if save_error is not None:
+            raise RepositoryError(f"could not save expense data to {self.path}: {save_error}") from save_error
 
     @staticmethod
     def _unique_object(pairs):

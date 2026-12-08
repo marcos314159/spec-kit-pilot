@@ -174,6 +174,24 @@ class CliTests(unittest.TestCase):
             with self.assertRaisesRegex(ValidationError, "inside the workspace"):
                 resolve_data_path(str(Path("..") / "outside.json"))
 
+    def test_rejects_workspace_root_and_existing_directory_before_writes(self):
+        root = Path(self.temp.name) / "synthetic-workspace"
+        root.mkdir()
+        directory = root / "data-directory"
+        directory.mkdir()
+        with patch("despesas.cli.WORKSPACE_ROOT", root):
+            for path in (root, directory):
+                with self.subTest(path=path):
+                    with self.assertRaisesRegex(ValidationError, "must name a file"):
+                        resolve_data_path(str(path))
+                    errors = io.StringIO()
+                    with contextlib.redirect_stderr(errors):
+                        status = main(["--data-file", str(path), "list"])
+                    self.assertEqual(status, 2)
+                    self.assertIn("must name a file", errors.getvalue())
+        self.assertEqual(list(root.rglob("*.lock")), [])
+        self.assertEqual(list(root.rglob("*.tmp")), [])
+
     def test_rejects_a_lock_file_as_a_data_file(self):
         with self.assertRaisesRegex(ValidationError, "reserved lock file name"):
             resolve_data_path(str(self.data_path.with_name(".despesas.json.lock")))
@@ -237,24 +255,38 @@ class CliTests(unittest.TestCase):
         script = """
 import runpy
 import sys
+import os
 from pathlib import Path
 from despesas.repository import ExpenseRepository
 
 marker, pause = sys.argv[1:3]
 del sys.argv[1:3]
-original = ExpenseRepository.load
+original_replace = os.replace
 
-def load(repository):
-    expenses = original(repository)
+def replace(source, destination):
     if pause == "yes":
         Path(marker).touch()
         if not sys.stdin.readline():
-            raise RuntimeError("test did not release the writer")
-    return expenses
+            raise RuntimeError("test did not release writer before replace")
+    return original_replace(source, destination)
 
-ExpenseRepository.load = load
-if pause == "no":
-    Path(marker).touch()
+os.replace = replace
+if os.name == "nt":
+    import msvcrt
+    original_lock = msvcrt.locking
+    def locking(*args):
+        if pause == "no":
+            Path(marker).touch()
+        return original_lock(*args)
+    msvcrt.locking = locking
+else:
+    import fcntl
+    original_lock = fcntl.flock
+    def flock(*args):
+        if pause == "no":
+            Path(marker).touch()
+        return original_lock(*args)
+    fcntl.flock = flock
 runpy.run_module("despesas", run_name="__main__")
 """
         def start(marker, pause, command):
@@ -288,10 +320,13 @@ runpy.run_module("despesas", run_name="__main__")
                     return ("delete", identifier)
 
                 label = f"{first_action}-{second_action}"
-                first = start(self.data_path.parent / (label + "-read"), "yes",
+                first = start(self.data_path.parent / (label + "-replace"), "yes",
                               command(first_action, first_id, "First change"))
-                second = start(self.data_path.parent / (label + "-started"), "no",
-                               command(second_action, second_id, "Second change"))
+                second = start(
+                    self.data_path.parent / (label + "-lock-attempt"),
+                    "no",
+                    command(second_action, second_id, "Second change"),
+                )
                 try:
                     with self.assertRaises(subprocess.TimeoutExpired):
                         second.communicate(timeout=0.5)

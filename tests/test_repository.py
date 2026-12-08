@@ -101,6 +101,23 @@ class RepositoryTests(unittest.TestCase):
         self.repository.save([replacement])
         self.assertEqual(self.repository.load(), [replacement])
 
+    def test_reports_save_and_temporary_cleanup_failures_together(self):
+        original = Despesa("expense-1", Decimal("12.30"), "Coffee", "Food", date(2024, 1, 2))
+        replacement = Despesa("expense-2", Decimal("5.00"), "Tea", "Food", date(2024, 1, 3))
+        self.repository.save([original])
+        previous_content = self.data_path.read_bytes()
+
+        with patch("despesas.repository.os.replace", side_effect=OSError("replace failed")):
+            with patch.object(Path, "unlink", side_effect=OSError("cleanup failed")):
+                with self.assertRaises(RepositoryError) as caught:
+                    self.repository.save([replacement])
+
+        message = str(caught.exception)
+        self.assertIn("replace failed", message)
+        self.assertIn("cleanup failed", message)
+        self.assertEqual(self.data_path.read_bytes(), previous_content)
+        self.assertEqual(len(list(self.data_path.parent.glob("*.tmp"))), 1)
+
 
 if __name__ == "__main__":
     unittest.main()

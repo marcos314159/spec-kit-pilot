@@ -1,0 +1,44 @@
+# Revisão independente T022 — Goldfish
+
+**Commit avaliado** `1cd352a56796e89c7f42ab5264b1881141ce7ae7` · **Base** `794d096` · **Data** 2026-12-08
+
+## Parecer inicial
+
+**Aprovação bloqueada.** A trava corrige a perda de atualizações entre os processos testados, mas introduz escrita fora da raiz autorizada quando o caminho de dados é a própria raiz. Esse efeito viola a restrição de workspace da constituição. T022 permanece pendente. Este parecer foi formulado a partir da constituição v1.0.0, da especificação, do plano, do modelo de dados, da pesquisa, do quickstart, das tarefas, do diff, do código e dos testes, antes da leitura do `verification.md`.
+
+| Severidade e natureza | Achado | Evidência e impacto |
+| --- | --- | --- |
+| **Alta · defeito comprovado · impeditivo** | Selecionar a própria raiz como arquivo de dados cria uma trava no diretório pai. | `resolve_data_path` aceita o caminho igual à raiz, pois o resultado de `relative_to` é `.`. O repositório deriva a trava com `with_name` e a abre antes de ler o JSON. Com uma raiz sintética em `.tmp/tests/`, `add` com `--data-file .` retornou `2` e deixou `.workspace.lock` no diretório pai da raiz testada. Todo o ensaio ficou no workspace real. Pelo fluxo de `794d096`, a leitura do diretório falhava antes de qualquer escrita. A checagem deve rejeitar a raiz antes de iniciar a transação. [CLI, linhas 51–64](../../src/despesas/cli.py#L51) · [repositório, linhas 27–40](../../src/despesas/repository.py#L27). |
+| **Baixa · defeito comprovado** | Uma falha de limpeza encobre a causa original de uma gravação malsucedida. | Foram injetadas falhas distintas em `os.replace` e `Path.unlink`. O CLI devolveu `2`, o JSON anterior permaneceu idêntico e sobrou um temporário. A mensagem mostrou somente a falha de limpeza. O diagnóstico deveria preservar a causa primária e indicar o resíduo quando a limpeza falhar. [Repositório, linhas 105–128](../../src/despesas/repository.py#L105). |
+| **Média · risco potencial de regressão** | O teste de concorrência pode passar mesmo se a trava for solta logo após `load` retornar. | O primeiro escritor pausa dentro de `load`. O marcador do segundo é criado antes da execução do CLI. A espera de 0,5 s pode expirar mesmo se o segundo ainda estiver a caminho da aquisição. Depois da pausa, o teste não força uma leitura concorrente entre `load` e `os.replace`. As três duplas falham na base sem trava e o ensaio independente confirmou a implementação atual em ambos os pontos. Uma checagem explícita imediatamente antes da troca protegeria essa garantia em regressões futuras. [Teste de concorrência](../../tests/test_cli.py#L235). |
+| **Baixa · risco potencial** | A contenção é checada na resolução do caminho e depende de os componentes do caminho permanecerem estáveis. | Alterações concorrentes no filesystem podem invalidar a resolução ou a checagem de link da trava antes da abertura. O quickstart registra essa condição. A criação da trava irmã do primeiro achado ocorre com caminhos estáveis. [Quickstart](quickstart.md#data-file-selection). |
+| **Baixa · sugestão opcional** | Conferir a fotografia final após a recuperação do erro de gravação no teste de CLI. | O teste verifica código `0` no retry no mesmo processo. Uma releitura que compare a alteração esperada e os demais registros tornaria explícita a recuperação completa. [Teste de falha em `replace`](../../tests/test_cli.py#L192). |
+
+## Rastreabilidade e resultados
+
+| Requisitos e critérios | Implementação, tarefas e verificação |
+| --- | --- |
+| US1 · FR-001 a FR-004, FR-011, FR-014 e FR-015 · SC-001, SC-003 e SC-004 | T003–T011. Validação de Decimal BRL, texto e calendário, IDs persistidos em JSON e exibição pela CLI. Testes de validação, repositório, serviço e CLI. Em processos separados, conferi a consulta dos três IDs únicos, campos Unicode e persistência após reinício. Validação de valor não finito devolveu erro e preservou os bytes. |
+| US2 · FR-005, FR-006, FR-010 e FR-013 · SC-002 | T012–T015. `Periodo` tipado com limites inclusivos, `strip().casefold()` e soma em centavos inteiros. Conferi limite inicial e final, combinação de filtro e período, agrupamento de rótulos equivalentes, total conhecido de R$ 12,31 e resumo vazio. O teste de 4.500 dígitos verifica também o transporte de um centavo pela fronteira decimal, a listagem e o subtotal. |
+| US3 · FR-007 a FR-009 e FR-015 · SC-004 | T016–T019. Cópia validada para edição parcial e exclusão por ID, sob trava. Comparei o JSON após editar só a categoria e após excluir um registro. Edição inválida com campos mistos e exclusão de ID inexistente retornaram `2` com bytes idênticos. Período invertido e incompleto também foram reportados. |
+| Transversal · FR-012 · SC-004 · constituição III–V | T005–T006, T010 e T020–T022. Snapshot completo com temporário no mesmo diretório, `fsync` e substituição. Seis fixtures inválidas foram rejeitadas por `list` e `add`, com código `2`, mensagem e bytes preservados. Injeção dupla confirmou preservação do JSON e perda do diagnóstico primário. Raiz sintética confirmou desvio da restrição de workspace. |
+
+## Verificações independentes e qualidade dos testes
+
+- Rodei `python -B -m unittest discover -s tests -v` com `PYTHONPATH=src` no Windows, Python 3.13.7. Os 44 testes passaram em 5,434 s.
+- Rodei seis testes atuais selecionados contra uma cópia temporária do código de `794d096`. Todos detectaram diferença em pelo menos um caso. A execução registrou seis falhas e quatro erros, contando subcasos de concorrência e JSON. Isso confirmou sensibilidade às atualizações concorrentes, aos valores grandes, à saída ASCII, aos surrogates inválidos, aos formatos corrompidos e ao retorno tipado do período. A entrada com UTF-8 inválido já era rejeitada na base.
+- Num processo CLI real, pausei o escritor imediatamente antes da leitura e imediatamente antes de `os.replace`. O segundo processo, que executava a verificação, recebeu recusa de aquisição imediata do byte de trava em ambos os pontos. A trava pôde ser adquirida após a saída. Em outro ensaio, 12 processos CLI de escrita em sobreposição terminaram com código `0`, preservaram as duas despesas anteriores e deixaram 14 IDs únicos e nenhum temporário de gravação.
+- Os testes de escrita injetam falhas de serialização, criação, codificação, `fsync` e `replace`, e conferem conteúdo anterior, releitura e limpeza. Os casos de JSON corrompido e de surrogate reforçam a validação, mas a comparação de bytes em chamadas isoladas de `load` tem menos força do que a mesma comparação após uma mutação de CLI. O ensaio independente com `add` cobriu essa diferença. O caso de valores grandes é forte no Python com limite padrão de conversão inteira, como confirmou a execução contra a base.
+- A implementação usa apenas a biblioteca padrão, com camadas proporcionais ao escopo. O bloqueio por arquivo abrange a leitura, a validação da mutação e a troca. Erros usuais de campo, ID, armazenamento e JSON têm tratamento explícito. A cobertura é relevante para a constituição, com as ressalvas acima.
+
+## Confronto com a verificação do implementador
+
+Após registrar o parecer inicial, consultei [verification.md](verification.md). A execução independente reproduziu os 44 testes aprovados e corroborou os resultados sobre preservação do JSON, valores monetários grandes, Unicode e as três combinações de mutações concorrentes. Os totais do quickstart do implementador vieram de outra massa de dados. Minha conferência usou valores esperados calculados para uma fixture própria.
+
+A pausa descrita em `verification.md` coincide com a lacuna identificada no teste de concorrência. A tentativa de adquirir a trava imediatamente antes de `os.replace` acrescenta evidência direta de que o código atual a mantém até a gravação. Concordo com a ressalva do implementador sobre POSIX e Python 3.10.
+
+A verificação registra contenção para uma tentativa de sair da raiz na seleção do caminho e documenta redirecionamento concorrente. O caso `--data-file .` seleciona um caminho permitido por essa checagem e o próprio repositório produz o caminho externo da trava, sem troca de diretório ou link. A verificação também exercita falhas isoladas de gravação. A injeção dupla complementa essa evidência ao mostrar que o snapshot continua íntegro mesmo quando o diagnóstico primário fica oculto. O confronto preserva o parecer inicial e a **T022 pendente**.
+
+## Limites do parecer
+
+Os ensaios usaram o filesystem local da sessão, dados sintéticos e diretórios removidos ao final sob `.tmp/tests/`. A ramificação POSIX, a versão mínima Python 3.10, filesystems de rede e falha abrupta do sistema ficaram fora dos ensaios. A substituição observada protege contra escrita parcial nos erros exercitados. A persistência após queda de energia exigiria evidência diferente, incluindo a durabilidade do diretório. A inspeção de caminhos usou uma raiz sintética para manter toda a escrita dentro do workspace real.

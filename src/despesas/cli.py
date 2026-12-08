@@ -58,6 +58,8 @@ def resolve_data_path(value: Optional[str]) -> Path:
         resolved.relative_to(WORKSPACE_ROOT)
     except ValueError:
         raise ValidationError("data file path must be inside the workspace") from None
+    if resolved == WORKSPACE_ROOT or resolved.is_dir():
+        raise ValidationError("data file path must name a file, not a workspace root or directory")
     name = resolved.name.casefold()
     if name.startswith(".") and name.endswith(".lock"):
         raise ValidationError("data file path uses a reserved lock file name")

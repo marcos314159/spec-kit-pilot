@@ -26,3 +26,14 @@ Os comandos da CLI rodaram em processos separados com um JSON isolado sob `.tmp/
 | 6. Simular falha de gravação | A CLI retornou código 2 e informou a falha. O arquivo continuou legível e nenhum temporário ficou na pasta. O SHA-256 permaneceu `982585fd9aee803ec7565f514fa3e0f2a78bc61cc7eaf93e87713b88a6bd6393`. |
 
 A limitação sobre redirecionamento concorrente de caminhos consta no [quickstart](quickstart.md#data-file-selection). A T022 permanece aberta para o revisor independente.
+
+## Regressões da revisão independente T022
+
+Em 8 de dezembro de 2026, após corrigir os três achados sem alterar `review.md`, executei novamente `python -B -m unittest discover -s tests -v`, com `PYTHONPATH=src`, no Windows com CPython 3.13.7. **46 testes passaram em 5,503 s.** Os dois novos testes cobrem rejeição prévia da raiz e de diretório existente e a preservação simultânea das falhas de substituição e limpeza.
+
+- **Caminhos de dados:** com raiz sintética criada sob `.tmp/tests/`, `resolve_data_path` e a CLI rejeitaram tanto a raiz quanto um diretório existente. A verificação confirmou ausência de arquivos `.lock` e `.tmp` dentro da raiz sintética após as tentativas.
+- **Diagnóstico de persistência:** a injeção simultânea de falhas em `os.replace` e `Path.unlink` manteve os bytes do JSON confirmado e verificou que a mensagem contém as duas causas. O temporário residual foi observado dentro da fixture e removido pelo descarte da fixture.
+- **Concorrência:** o escritor de teste agora pausa dentro de `os.replace`, com a transação ainda aberta. O segundo processo sinaliza imediatamente antes da chamada à primitiva de lock e permanece bloqueado até a liberação do primeiro; as combinações add/edit, edit/delete e delete/add passaram.
+- **Quickstart:** executei os fluxos de lista vazia, cadastro e releitura em novo processo, rejeição de valor inválido, cadastro adicional, filtro por categoria/período, resumo (R$ 37,32 total), edição, exclusão e listagem final. A falha dupla de gravação foi coberta pela regressão de repositório, e a falha isolada de substituição permanece coberta pela suíte. Os dados manuais e o lock ficaram em `.tmp/tests/` e foram removidos.
+
+A T022 continua pendente para revisão independente.
