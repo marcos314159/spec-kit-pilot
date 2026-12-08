@@ -3,6 +3,8 @@
 from datetime import date
 from decimal import Decimal, InvalidOperation
 
+from .models import Periodo
+
 
 class ValidationError(ValueError):
     """Raised when an expense field does not meet its domain constraints."""
@@ -26,16 +28,22 @@ def parse_amount(value: str | Decimal) -> Decimal:
     return amount
 
 
-def validate_description(value: str) -> str:
+def validate_text(value: object, field: str) -> str:
     if not isinstance(value, str) or not value.strip():
-        raise ValidationError("description must not be empty")
+        raise ValidationError(f"{field} must not be empty")
+    try:
+        value.encode("utf-8")
+    except UnicodeEncodeError:
+        raise ValidationError(f"{field} must contain valid Unicode") from None
     return value
+
+
+def validate_description(value: str) -> str:
+    return validate_text(value, "description")
 
 
 def validate_category(value: str) -> str:
-    if not isinstance(value, str) or not value.strip():
-        raise ValidationError("category must not be empty")
-    return value
+    return validate_text(value, "category")
 
 
 def parse_date(value: str | date) -> date:
@@ -52,12 +60,12 @@ def parse_date(value: str | date) -> date:
     return parsed
 
 
-def parse_period(start_date: str | date, end_date: str | date) -> tuple[date, date]:
+def parse_period(start_date: str | date, end_date: str | date) -> Periodo:
     start = parse_date(start_date)
     end = parse_date(end_date)
     if start > end:
         raise ValidationError("period start date must be on or before end date")
-    return start, end
+    return Periodo(start, end)
 
 
 def category_key(category: str) -> str:

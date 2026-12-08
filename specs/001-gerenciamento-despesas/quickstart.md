@@ -2,7 +2,7 @@
 
 ## Prerequisites
 
-- Python 3 runtime available locally.
+- Python 3.10 or newer.
 - Run commands from the repository root.
 - No package installation, external dependencies, or network access are required.
 
@@ -33,6 +33,10 @@ python -m despesas --data-file .tmp/tests/manual.json list
 ```
 
 The option is also used by automated CLI tests to give each scenario an isolated file. Repository/service tests pass their own file path under `.tmp/tests/`.
+
+Each data file uses a persistent lock file named `.<filename>.lock` in the same directory. The CLI reserves hidden names ending in `.lock` for this purpose. Leave the lock file in place while CLI processes may be running. The lock serializes CLI writes from the initial read through atomic replacement.
+
+Path containment is checked when the CLI resolves `--data-file`. Concurrent filesystem changes can redirect later operations if another process replaces a directory, data path, or lock file involved in the transaction. Run the CLI in a workspace whose path components are controlled by the local user.
 
 ## Basic CLI contract
 

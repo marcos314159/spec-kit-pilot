@@ -16,6 +16,7 @@ class ExpenseServiceTests(unittest.TestCase):
         self.data_path = Path(self.temp.name) / "despesas.json"
         self.service = ExpenseService(ExpenseRepository(self.data_path))
 
+    # T007 follows data-model.md: Despesa.id, amount, description, category, and date.
     def test_create_and_list_expenses_with_all_fields(self):
         expense = self.service.create_expense(
             "12.30", "Coffee", "Food", "2024-01-02"
@@ -44,6 +45,7 @@ class ExpenseServiceTests(unittest.TestCase):
         self.assertEqual(self.data_path.read_text(encoding="utf-8"), previous_content)
         self.assertEqual(self.service.list_expenses(), [original])
 
+    # T012 follows data-model.md: Despesa.amount, category, date and Período.start_date/end_date.
     def test_date_filters_include_both_period_boundaries(self):
         before = self.service.create_expense("1.00", "Before", "Other", "2024-01-01")
         first = self.service.create_expense("2.00", "First", "Other", "2024-01-02")
@@ -101,6 +103,7 @@ class ExpenseServiceTests(unittest.TestCase):
         self.assertEqual(summary.total_cents, expected_cents)
         self.assertEqual(summary.category_totals[0].amount_cents, expected_cents)
 
+    # T016 follows the Despesa fields and lifecycle rules in data-model.md.
     def test_partial_edit_preserves_other_fields_and_stable_identifier(self):
         original = self.service.create_expense(
             "3.45", "Lunch", "Food", "2024-02-03"

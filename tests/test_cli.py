@@ -1,7 +1,12 @@
 import contextlib
 import io
+import os
+import subprocess
+import sys
+import time
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 from despesas.cli import main, resolve_data_path
 from despesas.validation import ValidationError
@@ -164,8 +169,149 @@ class CliTests(unittest.TestCase):
                 self.assertIn("was not found", errors)
 
     def test_data_file_outside_workspace_is_rejected(self):
-        with self.assertRaisesRegex(ValidationError, "inside the workspace"):
-            resolve_data_path("..\\..\\outside.json")
+        root = self.data_path.parent / "workspace"
+        with patch("despesas.cli.WORKSPACE_ROOT", root):
+            with self.assertRaisesRegex(ValidationError, "inside the workspace"):
+                resolve_data_path(str(Path("..") / "outside.json"))
+
+    def test_rejects_a_lock_file_as_a_data_file(self):
+        with self.assertRaisesRegex(ValidationError, "reserved lock file name"):
+            resolve_data_path(str(self.data_path.with_name(".despesas.json.lock")))
+
+    def test_handles_lock_open_failure_without_mutating_the_snapshot(self):
+        identifier = self.add_expense("1.00", "Coffee", "Food", "2024-01-02")
+        previous = self.data_path.read_bytes()
+        lock = self.data_path.with_name(".despesas.json.lock")
+        lock.unlink()
+        lock.mkdir()
+        status, output, errors = self.run_cli("edit", identifier, "--amount", "2.00")
+        self.assertEqual((status, output), (2, ""))
+        self.assertIn("could not lock expense data", errors)
+        self.assertEqual(self.data_path.read_bytes(), previous)
+
+    def test_reports_failed_replace_and_releases_the_transaction(self):
+        identifier = self.add_expense("1.00", "Coffee", "Food", "2024-01-02")
+        previous = self.data_path.read_bytes()
+        with patch("despesas.repository.os.replace", side_effect=OSError("simulated failure")):
+            status, output, errors = self.run_cli("edit", identifier, "--amount", "2.00")
+        self.assertEqual((status, output), (2, ""))
+        self.assertIn("could not save expense data", errors)
+        self.assertIn("simulated failure", errors)
+        self.assertEqual(self.data_path.read_bytes(), previous)
+        self.assertEqual(list(self.data_path.parent.glob("*.tmp")), [])
+        status, _, errors = self.run_cli("edit", identifier, "--amount", "3.00")
+        self.assertEqual(status, 0, errors)
+
+    def test_lists_and_sums_amounts_beyond_the_default_int_string_limit(self):
+        groups = 1500
+        self.add_expense(f"{'9' * (3 * groups)}.99", "Large", "Food", "2024-01-02")
+        self.add_expense("0.01", "Cent", "food", "2024-01-03")
+        status, listing, errors = self.run_cli("list")
+        self.assertEqual(status, 0, errors)
+        self.assertIn("Valor: R$ 999" + ".999" * (groups - 1) + ",99", listing)
+        status, summary, errors = self.run_cli("summary")
+        total = "R$ 1" + ".000" * groups + ",00"
+        self.assertEqual(status, 0, errors)
+        self.assertEqual(summary.splitlines(), [f"Total: {total}", f"Food: {total}"])
+
+    def test_invalid_unicode_input_does_not_change_saved_data(self):
+        identifier = self.add_expense("1.00", "Coffee", "Food", "2024-01-02")
+        previous = self.data_path.read_bytes()
+        status, output, errors = self.run_cli("edit", identifier, "--description", "\ud800")
+        self.assertEqual((status, output), (2, ""))
+        self.assertIn("description must contain valid Unicode", errors)
+        self.assertEqual(self.data_path.read_bytes(), previous)
+
+    def test_module_lists_unicode_when_stdout_uses_ascii(self):
+        self.add_expense("1.00", "Caf\u00e9 \u2615", "Food", "2024-01-02")
+        result = subprocess.run(
+            [sys.executable, "-B", "-m", "despesas", "--data-file", str(self.data_path), "list"],
+            env={**os.environ, "PYTHONIOENCODING": "ascii"},
+            capture_output=True, text=True, timeout=20,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn(r"Caf\xe9 \u2615", result.stdout)
+
+    def test_independent_cli_mutations_lock_before_read_and_through_save(self):
+        # Pause one real CLI entry point after reading its snapshot. A second must wait.
+        script = """
+import runpy
+import sys
+from pathlib import Path
+from despesas.repository import ExpenseRepository
+
+marker, pause = sys.argv[1:3]
+del sys.argv[1:3]
+original = ExpenseRepository.load
+
+def load(repository):
+    expenses = original(repository)
+    if pause == "yes":
+        Path(marker).touch()
+        if not sys.stdin.readline():
+            raise RuntimeError("test did not release the writer")
+    return expenses
+
+ExpenseRepository.load = load
+if pause == "no":
+    Path(marker).touch()
+runpy.run_module("despesas", run_name="__main__")
+"""
+        def start(marker, pause, command):
+            process = subprocess.Popen(
+                [sys.executable, "-B", "-c", script, str(marker), pause,
+                 "--data-file", str(self.data_path), *command],
+                stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+            )
+            self.addCleanup(self.stop_process, process)
+            deadline = time.monotonic() + 10
+            while not marker.exists():
+                if process.poll() is not None:
+                    self.fail(process.communicate()[1])
+                if time.monotonic() >= deadline:
+                    self.fail(f"CLI did not reach {marker.name}")
+                time.sleep(0.01)
+            return process
+
+        for first_action, second_action in (("add", "edit"), ("edit", "delete"), ("delete", "add")):
+            with self.subTest(first=first_action, second=second_action):
+                self.data_path.unlink(missing_ok=True)
+                first_id = self.add_expense("1.00", "First original", "Food", "2024-01-02")
+                second_id = self.add_expense("1.00", "Second original", "Food", "2024-01-02")
+
+                def command(action, identifier, label):
+                    if action == "add":
+                        return ("add", "--amount", "1.00", "--description", label, "--category",
+                                "Food", "--date", "2024-01-02")
+                    if action == "edit":
+                        return ("edit", identifier, "--description", label)
+                    return ("delete", identifier)
+
+                label = f"{first_action}-{second_action}"
+                first = start(self.data_path.parent / (label + "-read"), "yes",
+                              command(first_action, first_id, "First change"))
+                second = start(self.data_path.parent / (label + "-started"), "no",
+                               command(second_action, second_id, "Second change"))
+                try:
+                    with self.assertRaises(subprocess.TimeoutExpired):
+                        second.communicate(timeout=0.5)
+                    for process, release in ((first, "\n"), (second, None)):
+                        _, errors = process.communicate(input=release, timeout=20)
+                        self.assertEqual(process.returncode, 0, errors)
+                finally:
+                    self.stop_process(first)
+                    self.stop_process(second)
+                status, listing, errors = self.run_cli("list")
+                self.assertEqual(status, 0, errors)
+                for action, side in ((first_action, "First"), (second_action, "Second")):
+                    self.assertEqual(f"{side} original" in listing, action == "add")
+                    self.assertEqual(f"{side} change" in listing, action != "delete")
+
+    @staticmethod
+    def stop_process(process):
+        if process.poll() is None:
+            process.kill()
+        process.communicate(timeout=10)
 
     def add_expense(self, amount, description, category, expense_date):
         status, output, errors = self.run_cli(

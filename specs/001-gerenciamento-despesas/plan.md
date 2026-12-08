@@ -8,15 +8,15 @@ Implement a local, single-user Python command-line application for recording, li
 
 ## Technical Context
 
-**Language/Version**: Python 3 (exact minimum version is not specified; use standard-library APIs available in the selected project runtime)
+**Language/Version**: Python 3.10 or newer
 **Primary Dependencies**: Python standard library only
 **Storage**: JSON at workspace-root `.data/despesas.json` by default; CLI `--data-file PATH` selects another file, including isolated test data under `.tmp/tests/`
 **Testing**: Automated tests using `unittest` and temporary directories created beneath workspace-root `.tmp/tests/`; required by constitution
-**Target Platform**: Local command-line runtime; OS-specific path handling through `pathlib`
+**Target Platform**: Local CLI on Windows and POSIX, using `pathlib` for paths and OS file locks for writes
 **Project Type**: Single-project CLI
 **Performance Goals**: No quantitative performance target in the specification; support the single-user local dataset without introducing infrastructure
 **Constraints**: Offline operation; no external dependencies or services; BRL only; explicit errors; atomic persistence; no external communication
-**Scale/Scope**: One local user and their own expense history; no synchronization or multi-user access
+**Scale/Scope**: One local user and their own expense history, with concurrent CLI writes coordinated per data file
 
 ## Constitution Check
 
@@ -30,7 +30,7 @@ Implement a local, single-user Python command-line application for recording, li
 | Project Constraints | No network access, dependency installation, extensions/hooks, external files, policy changes, or automatic commits. | PASS |
 | Delivery and Review | Include a final independent review task before approval. | PASS |
 
-No constitution violations or unresolved design clarifications remain. The specification does not mandate a minimum Python minor version; use the selected local Python 3 runtime. The default data file is fixed at workspace-root `.data/despesas.json` to comply with the workspace boundary.
+The implementation requires Python 3.10 or newer for union type annotations. The default data file is fixed at workspace-root `.data/despesas.json` to comply with the workspace boundary.
 
 ## Project Structure
 
@@ -73,6 +73,7 @@ tests/
 - Require both valid bounds for a requested period filter and include both boundary dates.
 - Give each expense a stable unique identifier that remains unchanged on edits.
 - Apply edits to a copy of the existing expense, validate all supplied fields, then save once; a failed validation or write leaves the persisted version intact.
+- For add, edit, and delete, acquire an interprocess lock on a persistent file next to the JSON file before reading. Keep the lock through atomic replacement so a waiting process reads the latest confirmed version.
 - Write the full validated dataset to a temporary file in the same directory, flush it, and replace the canonical JSON file atomically. On load, report malformed data explicitly and do not silently overwrite it. Resolve `--data-file PATH` from the workspace root and reject paths outside the workspace; keep test files under `.tmp/tests/`.
 - Keep CLI command syntax and exact data-file default path documented in `quickstart.md`; no external interface contract is needed for this local tool.
 

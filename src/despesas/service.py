@@ -48,7 +48,8 @@ def amount_to_cents(amount: Decimal) -> int:
 def format_brl_cents(amount_cents: int) -> str:
     sign = "-" if amount_cents < 0 else ""
     whole, cents = divmod(abs(amount_cents), 100)
-    whole_text = f"{whole:,}".replace(",", ".")
+    # Decimal converts an int exactly without Python's decimal int-to-str limit.
+    whole_text = format(Decimal(whole), ",f").replace(",", ".")
     return f"{sign}R$ {whole_text},{cents:02d}"
 
 
@@ -70,9 +71,10 @@ class ExpenseService:
             category=validate_category(category),
             date=parse_date(expense_date),
         )
-        expenses = self.repository.load()
-        expenses.append(candidate)
-        self.repository.save(expenses)
+        with self.repository.transaction():
+            expenses = self.repository.load()
+            expenses.append(candidate)
+            self.repository.save(expenses)
         return candidate
 
     def list_expenses(
@@ -97,10 +99,7 @@ class ExpenseService:
             expense
             for expense in expenses
             if (wanted_category is None or category_key(expense.category) == wanted_category)
-            and (
-                bounds is None
-                or bounds[0] <= expense.date <= bounds[1]
-            )
+            and (bounds is None or bounds.start_date <= expense.date <= bounds.end_date)
         ]
 
     def summarize(
@@ -134,31 +133,33 @@ class ExpenseService:
         if all(value is None for value in (amount, description, category, expense_date)):
             raise ValidationError("at least one field must be provided for editing")
 
-        expenses = self.repository.load()
-        for index, expense in enumerate(expenses):
-            if expense.id != identifier:
-                continue
-            candidate = replace(
-                expense,
-                amount=expense.amount if amount is None else parse_amount(amount),
-                description=(
-                    expense.description
-                    if description is None
-                    else validate_description(description)
-                ),
-                category=(
-                    expense.category if category is None else validate_category(category)
-                ),
-                date=expense.date if expense_date is None else parse_date(expense_date),
-            )
-            expenses[index] = candidate
-            self.repository.save(expenses)
-            return candidate
+        with self.repository.transaction():
+            expenses = self.repository.load()
+            for index, expense in enumerate(expenses):
+                if expense.id != identifier:
+                    continue
+                candidate = replace(
+                    expense,
+                    amount=expense.amount if amount is None else parse_amount(amount),
+                    description=(
+                        expense.description
+                        if description is None
+                        else validate_description(description)
+                    ),
+                    category=(
+                        expense.category if category is None else validate_category(category)
+                    ),
+                    date=expense.date if expense_date is None else parse_date(expense_date),
+                )
+                expenses[index] = candidate
+                self.repository.save(expenses)
+                return candidate
         raise ExpenseNotFoundError(f"expense with id '{identifier}' was not found")
 
     def delete_expense(self, identifier: str) -> None:
-        expenses = self.repository.load()
-        remaining = [expense for expense in expenses if expense.id != identifier]
-        if len(remaining) == len(expenses):
-            raise ExpenseNotFoundError(f"expense with id '{identifier}' was not found")
-        self.repository.save(remaining)
+        with self.repository.transaction():
+            expenses = self.repository.load()
+            remaining = [expense for expense in expenses if expense.id != identifier]
+            if len(remaining) == len(expenses):
+                raise ExpenseNotFoundError(f"expense with id '{identifier}' was not found")
+            self.repository.save(remaining)

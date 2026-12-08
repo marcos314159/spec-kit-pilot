@@ -49,14 +49,18 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def resolve_data_path(value: Optional[str]) -> Path:
-    candidate = WORKSPACE_ROOT / DEFAULT_DATA_PATH if value is None else Path(value)
-    if not candidate.is_absolute():
-        candidate = WORKSPACE_ROOT / candidate
-    resolved = candidate.resolve()
+    candidate = DEFAULT_DATA_PATH if value is None else Path(value)
+    try:
+        resolved = (WORKSPACE_ROOT / candidate).resolve()
+    except (OSError, RuntimeError, ValueError) as error:
+        raise ValidationError(f"could not resolve data file path: {error}") from error
     try:
         resolved.relative_to(WORKSPACE_ROOT)
     except ValueError:
         raise ValidationError("data file path must be inside the workspace") from None
+    name = resolved.name.casefold()
+    if name.startswith(".") and name.endswith(".lock"):
+        raise ValidationError("data file path uses a reserved lock file name")
     return resolved
 
 

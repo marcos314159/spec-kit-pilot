@@ -3,12 +3,20 @@
 import json
 import os
 import tempfile
+from contextlib import contextmanager
 from decimal import Decimal
 from pathlib import Path
-from typing import Iterable
+from typing import Iterable, Iterator
 
 from .models import Despesa
-from .validation import ValidationError, parse_amount, parse_date, validate_category, validate_description
+from .validation import (
+    ValidationError,
+    parse_amount,
+    parse_date,
+    validate_category,
+    validate_description,
+    validate_text,
+)
 
 
 class RepositoryError(Exception):
@@ -18,14 +26,38 @@ class RepositoryError(Exception):
 class ExpenseRepository:
     def __init__(self, path: str | Path):
         self.path = Path(path)
+        self._lock_path = self.path.with_name(f".{self.path.name}.lock")
+
+    @contextmanager
+    def transaction(self) -> Iterator[None]:
+        """Hold the interprocess lock throughout a read-modify-write."""
+        try:
+            self.path.parent.mkdir(parents=True, exist_ok=True)
+            if self._lock_path.is_symlink():
+                raise RepositoryError(f"lock file must not be a symbolic link: {self._lock_path}")
+            # Keep the sidecar across transactions. Closing the handle releases the lock.
+            with self._lock_path.open("ab") as lock_file:
+                if os.name == "nt":
+                    import msvcrt
+
+                    # Windows can lock a byte beyond EOF without writing it.
+                    lock_file.seek(0)
+                    msvcrt.locking(lock_file.fileno(), msvcrt.LK_LOCK, 1)
+                else:
+                    import fcntl
+
+                    fcntl.flock(lock_file.fileno(), fcntl.LOCK_EX)
+                yield
+        except OSError as error:
+            raise RepositoryError(f"could not lock expense data at {self.path}: {error}") from error
 
     def load(self) -> list[Despesa]:
         try:
             with self.path.open("r", encoding="utf-8") as data_file:
-                data = json.load(data_file)
+                data = json.load(data_file, object_pairs_hook=self._unique_object)
         except FileNotFoundError:
             return []
-        except (OSError, UnicodeError, json.JSONDecodeError) as error:
+        except (OSError, ValueError, RecursionError) as error:
             raise RepositoryError(f"could not read expense data from {self.path}: {error}") from error
 
         if not isinstance(data, list):
@@ -47,6 +79,7 @@ class ExpenseRepository:
         return expenses
 
     def save(self, expenses: Iterable[Despesa]) -> None:
+        """Atomically replace the snapshot. Hold transaction() if it depends on load()."""
         records = list(expenses)
         identifiers = set()
         for index, expense in enumerate(records):
@@ -71,29 +104,36 @@ class ExpenseRepository:
 
         temporary_path = None
         try:
-            self.path.parent.mkdir(parents=True, exist_ok=True)
-            with tempfile.NamedTemporaryFile(
-                mode="w",
-                encoding="utf-8",
-                dir=self.path.parent,
-                prefix=f".{self.path.name}.",
-                suffix=".tmp",
-                delete=False,
-            ) as temporary_file:
-                temporary_path = Path(temporary_file.name)
-                temporary_file.write(serialized)
-                temporary_file.flush()
-                os.fsync(temporary_file.fileno())
-            os.replace(temporary_path, self.path)
-        except OSError as error:
-            if temporary_path is not None:
-                try:
-                    temporary_path.unlink()
-                except FileNotFoundError:
-                    pass
-                except OSError:
-                    pass
+            try:
+                self.path.parent.mkdir(parents=True, exist_ok=True)
+                with tempfile.NamedTemporaryFile(
+                    mode="w",
+                    encoding="utf-8",
+                    dir=self.path.parent,
+                    prefix=f".{self.path.name}.",
+                    suffix=".tmp",
+                    delete=False,
+                ) as temporary_file:
+                    temporary_path = Path(temporary_file.name)
+                    temporary_file.write(serialized)
+                    temporary_file.flush()
+                    os.fsync(temporary_file.fileno())
+                os.replace(temporary_path, self.path)
+                temporary_path = None
+            finally:
+                if temporary_path is not None:
+                    temporary_path.unlink(missing_ok=True)
+        except (OSError, UnicodeError) as error:
             raise RepositoryError(f"could not save expense data to {self.path}: {error}") from error
+
+    @staticmethod
+    def _unique_object(pairs):
+        result = {}
+        for key, value in pairs:
+            if key in result:
+                raise ValueError(f"duplicate JSON key: {key}")
+            result[key] = value
+        return result
 
     @staticmethod
     def _decode_record(record: object) -> Despesa:
@@ -103,9 +143,7 @@ class ExpenseRepository:
         if set(record) != expected_fields:
             raise ValidationError("record must contain id, amount, description, category, and date")
 
-        identifier = record["id"]
-        if not isinstance(identifier, str) or not identifier.strip():
-            raise ValidationError("id must not be empty")
+        identifier = validate_text(record["id"], "id")
         amount_value = record["amount"]
         if not isinstance(amount_value, str):
             raise ValidationError("amount must be a decimal string")
@@ -120,8 +158,7 @@ class ExpenseRepository:
 
     @staticmethod
     def _validate_expense(expense: Despesa) -> None:
-        if not isinstance(expense.id, str) or not expense.id.strip():
-            raise ValidationError("id must not be empty")
+        validate_text(expense.id, "id")
         if not isinstance(expense.amount, Decimal):
             raise ValidationError("amount must be a Decimal")
         parse_amount(expense.amount)

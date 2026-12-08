@@ -42,9 +42,8 @@ class ValidationTests(unittest.TestCase):
                 parse_date(value)
 
     def test_period_bounds_are_inclusive_and_ordered(self):
-        start, end = parse_period("2024-01-01", "2024-01-01")
-        self.assertEqual(start, end)
-        self.assertEqual(Periodo(start, end).start_date, start)
+        period = parse_period("2024-01-01", "2024-01-01")
+        self.assertEqual(period, Periodo(date(2024, 1, 1), date(2024, 1, 1)))
         with self.assertRaisesRegex(ValidationError, "on or before"):
             parse_period("2024-01-02", "2024-01-01")
 
